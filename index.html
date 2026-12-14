@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>筑图 · 建筑图纸在线预览（PDF / DWG / DXF）</title>
+<meta name="description" content="在浏览器中直接查看 PDF、DWG、DXF 建筑图纸，支持图层显示/隐藏、布局切换、测量，中文不乱码，文件不上传服务器。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e8a33d'/%3E%3Cpath d='M8 24V9h9M8 16h7M20 9v15h5' stroke='%2316181c' stroke-width='3' fill='none' stroke-linecap='square'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app" class="app">
+  <header class="topbar">
+    <div class="brand" title="筑图 · 建筑图纸在线预览">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="var(--accent)"/><path d="M8 24V9h9M8 16h7M20 9v15h5" stroke="#16181c" stroke-width="3" fill="none" stroke-linecap="square"/></svg>
+      <span class="brand-name">筑图</span><span class="brand-sub">图纸在线预览</span>
+    </div>
+    <div class="file-chip" id="fileChip" hidden>
+      <span class="badge" id="fileBadge">DWG</span>
+      <span class="fname" id="fileName"></span>
+    </div>
+    <nav class="tools" id="tools">
+      <button class="btn primary" id="btnOpen" title="打开图纸（PDF / DWG / DXF）">
+        <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13l3-3 3 3"/></svg>
+        <span>打开图纸</span>
+      </button>
+      <span class="sep"></span>
+      <button class="btn icon" id="btnLayers" title="图层面板" data-need="file"><svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5z"/><path d="m2 13 10 5 10-5"/><path d="m2 17.5 10 5 10-5" opacity=".5"/></svg><span class="lbl">图层</span></button>
+      <button class="btn icon" id="btnFit" title="全图显示（双击画布同样有效）" data-need="file"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="lbl">全图</span></button>
+      <button class="btn icon" id="btnZoomIn" title="放大" data-need="file"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5M11 8v6M8 11h6"/></svg><span class="lbl">放大</span></button>
+      <button class="btn icon" id="btnZoomOut" title="缩小" data-need="file"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5M8 11h6"/></svg><span class="lbl">缩小</span></button>
+      <button class="btn icon toggle" id="btnMeasure" title="测量距离（点击两点，自动捕捉端点）" data-need="cad"><svg viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/></svg><span class="lbl">测量</span></button>
+      <button class="btn icon toggle" id="btnBg" title="切换深色 / 浅色背景" data-need="file"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg><span class="lbl">背景</span></button>
+      <button class="btn icon toggle" id="btnMono" title="黑白显示（打印预览风格）" data-need="cad"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 20 20 4"/></svg><span class="lbl">黑白</span></button>
+      <button class="btn icon" id="btnExport" title="导出当前视图为 PNG 图片" data-need="file"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span class="lbl">导出</span></button>
+      <button class="btn icon" id="btnFull" title="全屏"><svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg><span class="lbl">全屏</span></button>
+    </nav>
+  </header>
+
+  <main class="main">
+    <aside class="panel" id="panel" hidden>
+      <div class="panel-head">
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-tab="layers" role="tab">图层 <em id="layerCount"></em></button>
+          <button class="tab" data-tab="info" role="tab">图纸信息</button>
+        </div>
+        <button class="btn icon ghost close-panel" id="btnClosePanel" title="收起"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <section class="tab-body" data-body="layers">
+        <div class="layer-tools">
+          <input type="search" id="layerSearch" placeholder="搜索图层…" autocomplete="off">
+          <div class="seg">
+            <button id="layAll" title="显示全部图层">全开</button>
+            <button id="layNone" title="隐藏全部图层">全关</button>
+            <button id="layInvert" title="反向选择">反选</button>
+          </div>
+        </div>
+        <ul class="layer-list" id="layerList"></ul>
+        <p class="empty-note" id="layerEmpty" hidden></p>
+      </section>
+      <section class="tab-body" data-body="info" hidden>
+        <dl class="info" id="infoList"></dl>
+        <div class="enc" id="encBox" hidden>
+          <label for="encSel">文字编码</label>
+          <select id="encSel">
+            <option value="auto">自动识别（推荐）</option>
+            <option value="gbk">GBK / GB2312（简体中文）</option>
+            <option value="big5">Big5（繁体中文）</option>
+            <option value="utf-8">UTF-8</option>
+            <option value="shift_jis">Shift-JIS（日文）</option>
+            <option value="euc-kr">EUC-KR（韩文）</option>
+            <option value="windows-1252">Windows-1252（西文）</option>
+          </select>
+          <p class="hint">若个别图纸文字仍显示异常，可手动指定编码后自动重新解析。</p>
+        </div>
+        <ul class="warn-list" id="warnList"></ul>
+      </section>
+    </aside>
+
+    <section class="stage" id="stage">
+      <div class="canvas-host" id="canvasHost"></div>
+
+      <div class="space-tabs" id="spaceTabs" hidden></div>
+      <div class="page-nav" id="pageNav" hidden>
+        <button class="btn icon" id="pgPrev" title="上一页"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <span><input id="pgInput" type="number" min="1" value="1"> / <b id="pgTotal">1</b></span>
+        <button class="btn icon" id="pgNext" title="下一页"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+      <div class="measure-box" id="measureBox" hidden></div>
+
+      <div class="empty" id="empty">
+        <div class="drop" id="drop">
+          <div class="drop-art" aria-hidden="true">
+            <svg viewBox="0 0 120 84">
+              <rect x="1" y="1" width="118" height="82" rx="6" class="paper"/>
+              <path d="M14 14h56v38H14zM70 14h36v24H70M70 38v14h36V38M40 14v20M14 34h26" class="wall"/>
+              <path d="M40 34a10 10 0 0 1 10 10" class="door"/>
+              <path d="M14 64h92M14 60v8M70 60v8M106 60v8" class="dim"/>
+              <rect x="80" y="58" width="26" height="18" class="tb"/>
+            </svg>
+          </div>
+          <h1>把图纸拖到这里，或 <button class="link" id="btnOpen2">选择文件</button></h1>
+          <p class="formats"><span>PDF</span><span>DWG</span><span>DXF</span></p>
+          <p class="sub">在浏览器本地解析，文件不会上传到任何服务器 · 支持图层显隐、布局切换、测量与导出 · 自动识别 GBK / UTF-8 等中文编码</p>
+          <div class="samples">
+            <span>试试示例：</span>
+            <button class="chip" data-sample="samples/plan-gbk-r2000.dxf">DXF 平面图（GBK 编码）</button>
+            <button class="chip" data-sample="samples/plan-utf8-r2018.dxf">DXF 平面图（UTF-8）</button>
+            <button class="chip" data-sample="samples/plan-r2000.dwg">DWG 平面图</button>
+            <button class="chip" data-sample="samples/plan-layers.pdf">带图层的 PDF</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="loading" id="loading" hidden>
+        <div class="loading-card">
+          <div class="spinner"></div>
+          <div class="loading-text" id="loadingText">正在解析…</div>
+          <div class="bar"><i id="loadingBar"></i></div>
+        </div>
+      </div>
+      <div class="toast" id="toast" hidden></div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span id="stCoord" class="mono">X — &nbsp; Y —</span>
+    <span id="stZoom" class="mono"></span>
+    <span id="stInfo" class="grow"></span>
+    <span class="muted">本地解析 · 不上传</span>
+  </footer>
+  <input type="file" id="fileInput" accept=".pdf,.dwg,.dxf,application/pdf,image/vnd.dwg,image/vnd.dxf" hidden>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
